@@ -91,21 +91,26 @@ jobs:
             Write-Host "No hay carpeta de pruebas."
           }
 
-      - name: Compilar CASET AI
+           - name: Compilar CASET AI
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
 
-          if (-not (Test-Path "config\profiles.json")) {
-            throw "Falta config/profiles.json en el proyecto."
+          if (-not (Test-Path "config/profiles.json")) {
+            throw "Falta config/profiles.json"
+          }
+
+          if (-not (Test-Path "biometric/interface/web/index.html")) {
+            throw "Falta biometric/interface/web/index.html"
           }
 
           pyinstaller --clean --noconfirm --onedir `
             --name CASET_AI `
-            --distpath "$env:GITHUB_WORKSPACE\CASET_OUTPUT" `
+            --distpath "$env:GITHUB_WORKSPACE/CASET_OUTPUT" `
             --collect-all mediapipe `
             --collect-all cv2 `
             --add-data "config;config" `
+            --add-data "biometric/interface/web;biometric/interface/web" `
             main.py
 
       - name: Comprobar EXE
