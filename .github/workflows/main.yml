@@ -91,7 +91,9 @@ jobs:
             Write-Host "No hay carpeta de pruebas."
           }
 
-           - name: Compilar CASET AI
+      
+     
+      - name: Compilar CASET AI
         shell: pwsh
         run: |
           Set-Location $env:PROJECT_DIR
@@ -104,7 +106,7 @@ jobs:
             throw "Falta biometric/interface/web/index.html"
           }
 
-          pyinstaller --clean --noconfirm --onedir `
+          python -m PyInstaller --clean --noconfirm --onedir `
             --name CASET_AI `
             --distpath "$env:GITHUB_WORKSPACE/CASET_OUTPUT" `
             --collect-all mediapipe `
