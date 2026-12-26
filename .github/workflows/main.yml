@@ -121,4 +121,3 @@ jobs:
             ${{ env.PROJECT_DIR }}/dist/
           if-no-files-found: error
           retention-days: 14
-```
