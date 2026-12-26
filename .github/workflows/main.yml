@@ -1,4 +1,4 @@
-name: CASET AI - Professional Windows Build
+name: CASET AI Professional Build
 
 on:
   workflow_dispatch:
@@ -11,74 +11,84 @@ permissions:
 
 jobs:
   build:
-    name: Build CASET AI
+    name: Construir CASET AI
     runs-on: windows-latest
     timeout-minutes: 90
-
-    env:
-      PYTHONUTF8: "1"
-      PYTHONUNBUFFERED: "1"
-      PIP_DISABLE_PIP_VERSION_CHECK: "1"
 
     steps:
       - name: Descargar repositorio
         uses: actions/checkout@v4
 
-     - name: Instalar Python
-  uses: actions/setup-python@v5
-  with:
-    python-version: "3.12"
-    architecture: "x64"
+      - name: Instalar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: "x64"
 
-      - name: Preparar entorno
+      - name: Instalar PyInstaller
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyinstaller
+
+      - name: Extraer proyecto CASET
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path "build_source"
-          $zip = Get-ChildItem -Path "." -Filter "CASET_AI_1.2.0_PROFESSIONAL.zip" -Recurse | Select-Object -First 1
+          $zip = Get-ChildItem $env:GITHUB_WORKSPACE -Filter "CASET_AI_1.2.0_PROFESSIONAL.zip" -Recurse -File | Select-Object -First 1
 
           if (-not $zip) {
-            throw "No se encuentra CASET_AI_1.2.0_PROFESSIONAL.zip"
+            throw "ERROR: No se encuentra el ZIP de CASET AI."
           }
 
-          Expand-Archive -Path $zip.FullName -DestinationPath "build_source" -Force
+          Expand-Archive -LiteralPath $zip.FullName -DestinationPath "$env:GITHUB_WORKSPACE\CASET_SOURCE" -Force
 
-          $main = Get-ChildItem "build_source" -Filter "main.py" -Recurse |
+          Write-Host "ZIP extraído correctamente."
+
+      - name: Encontrar proyecto
+        shell: pwsh
+        run: |
+          $main = Get-ChildItem "$env:GITHUB_WORKSPACE\CASET_SOURCE" -Filter "main.py" -Recurse -File |
             Where-Object {
               Test-Path (Join-Path $_.DirectoryName "biometric")
             } |
             Select-Object -First 1
 
           if (-not $main) {
-            throw "No se encuentra main.py junto a la carpeta biometric."
+            throw "ERROR: No se encuentra main.py junto a la carpeta biometric."
           }
 
-          "PROJECT_DIR=$($main.DirectoryName)" >> $env:GITHUB_ENV
-          Write-Host "Proyecto encontrado: $($main.DirectoryName)"
+          $project = $main.DirectoryName
+          "PROJECT_DIR=$project" >> $env:GITHUB_ENV
 
-      - name: Instalar dependencias
+          Write-Host "Proyecto encontrado: $project"
+
+      - name: Instalar dependencias CASET
         shell: pwsh
         run: |
-          python -m pip install --upgrade pip
           $requirements = Join-Path $env:PROJECT_DIR "requirements.txt"
 
           if (Test-Path $requirements) {
-            pip install -r $requirements
+            python -m pip install -r $requirements
+          }
+          else {
+            throw "ERROR: No se encuentra requirements.txt dentro del proyecto."
           }
 
-          pip install pyinstaller
-
-      - name: Comprobar sintaxis
+      - name: Comprobar código Python
         shell: pwsh
         run: |
           python -m compileall -q "$env:PROJECT_DIR"
 
       - name: Ejecutar pruebas
         shell: pwsh
-        continue-on-error: true
         run: |
-          if (Test-Path (Join-Path $env:PROJECT_DIR "tests")) {
-            pip install pytest
-            pytest "$env:PROJECT_DIR/tests" -q
+          $tests = Join-Path $env:PROJECT_DIR "tests"
+
+          if (Test-Path $tests) {
+            python -m pip install pytest
+            python -m pytest "$tests" -q
+          }
+          else {
+            Write-Host "No hay carpeta de pruebas."
           }
 
       - name: Compilar CASET AI
@@ -86,37 +96,28 @@ jobs:
         run: |
           Set-Location $env:PROJECT_DIR
 
-          if (Test-Path "CASET_AI.spec") {
-            pyinstaller --clean --noconfirm "CASET_AI.spec"
-          }
-          elseif (Test-Path "BiometricIntelligence.spec") {
-            pyinstaller --clean --noconfirm "BiometricIntelligence.spec"
-          }
-          else {
-            pyinstaller --clean --noconfirm --onedir `
-              --name CASET_AI `
-              --collect-all mediapipe `
-              --collect-all cv2 `
-              main.py
-          }
+          pyinstaller --clean --noconfirm --onedir `
+            --name CASET_AI `
+            --distpath "$env:GITHUB_WORKSPACE\CASET_OUTPUT" `
+            --collect-all mediapipe `
+            --collect-all cv2 `
+            main.py
 
-      - name: Comprobar compilación
+      - name: Comprobar EXE
         shell: pwsh
         run: |
-          $exe = Get-ChildItem "$env:PROJECT_DIR\dist" -Filter "*.exe" -Recurse |
-            Select-Object -First 1
+          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE\CASET_OUTPUT" -Filter "*.exe" -Recurse -File
 
           if (-not $exe) {
-            throw "No se ha generado ningún archivo EXE."
+            throw "ERROR: No se ha generado CASET_AI.exe"
           }
 
-          Write-Host "EXE generado: $($exe.FullName)"
+          Write-Host "EXE encontrado: $($exe.FullName)"
 
-      - name: Publicar CASET AI
+      - name: Descargar CASET AI
         uses: actions/upload-artifact@v4
         with:
-          name: CASET-AI-Windows
-          path: |
-            ${{ env.PROJECT_DIR }}/dist/
+          name: CASET-AI-WINDOWS
+          path: CASET_OUTPUT/
           if-no-files-found: error
           retention-days: 14
