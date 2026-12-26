@@ -96,11 +96,16 @@ jobs:
         run: |
           Set-Location $env:PROJECT_DIR
 
+          if (-not (Test-Path "config\profiles.json")) {
+            throw "Falta config/profiles.json en el proyecto."
+          }
+
           pyinstaller --clean --noconfirm --onedir `
             --name CASET_AI `
             --distpath "$env:GITHUB_WORKSPACE\CASET_OUTPUT" `
             --collect-all mediapipe `
             --collect-all cv2 `
+            --add-data "config;config" `
             main.py
 
       - name: Comprobar EXE
